@@ -63,7 +63,7 @@ missing file. Each tab starts on its own, so one broken piece can't blank the wh
 
 | Piece | File | What it does |
 |---|---|---|
-| Screens | `web/index.html`, `web/js/app.js`, `web/css/puente.css` | Three tabs, no framework |
+| Screens | `web/index.html`, `web/js/app.js`, `web/css/puente.css` | Four tabs, no framework |
 | Ear | `web/js/ear.js` | Mic, pause, echo guard, Me / Them, speaks once (listens in es-US, falls back to es-MX) |
 | Cutter | `web/js/translate.js` | Longest match, one language out, code-switch keep, Tejano → formal, notes |
 | Tejano layer | `web/js/tejano.js` | Tejano phrases and nouns: what Puente says by default |
@@ -112,7 +112,7 @@ A hands-free English ⇄ Spanish translator for the shop floor and the truck cab
 ### Build the APK (pick one)
 
 **1. GitHub Actions, no computer needed**
-Push this folder to a GitHub repo. Open the **Actions** tab → **Build APK** → **Run workflow**.
+Open this repo's **Actions** tab → **Build APK** → **Run workflow**.
 When it finishes, download the `puente-debug-apk` artifact, unzip it, and install the `.apk`
 (Android will ask you to allow installs from unknown sources).
 
@@ -161,7 +161,7 @@ Everything that is *words about the world* lives in `app/src/main/assets/content
 - `courses/` dialect-, job- and situation-specific lessons (sample only, UI planned for 1.0/2.0)
 - `resources/` Mexico–U.S. legal and travel links (sample only, UI planned)
 
-Format and review rules: [`docs/CONTENT.md`](docs/CONTENT.md). Every starter pack is marked
+Format and review rules: [`CONTENT.md`](CONTENT.md). Every starter pack is marked
 `needs-native-review`; please have Spanish speakers (Mexican and Cuban coworkers are ideal) check
 the entries before a public release.
 
@@ -169,7 +169,7 @@ the entries before a public release.
 
 All on-screen text is in `res/values/strings.xml` (English) and `res/values-es/strings.xml`
 (Spanish). The phone's language picks which one shows. To add a language, see
-[`docs/LOCALIZATION.md`](docs/LOCALIZATION.md).
+[`LOCALIZATION.md`](LOCALIZATION.md).
 
 ### Roadmap
 
