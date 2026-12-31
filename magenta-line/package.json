@@ -1,0 +1,14 @@
+{
+  "name": "magenta-line",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Magenta Line: a retrowave squad war for one player or a room full of them. Bots included.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "8.23.4" }
+}
