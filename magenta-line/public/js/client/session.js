@@ -53,21 +53,21 @@ export function sharedRooms() { if (roomCap === undefined) roomCap = globalThis.
 
 /** The lobby: everyone on the page announces the room they are hosting through presence. */
 export async function lobby(onRooms) {
-  const cap = await sharedRooms(); if (!cap) return null; const room = await cap.join('lobby');
+  const cap = await sharedRooms(); if (!cap) return null; let room; try { room = await cap.join('lobby'); } catch { return null; }
   const read = () => { const out = []; for (const p of peersOf(room)) { const h = p.state?.host; if (h && typeof h.code === 'string' && /^[a-z]{4}$/.test(h.code)) out.push({ code: h.code, mode: String(h.mode), map: String(h.map), mission: +h.mission || 0, players: Math.min(99, +h.players || 1), max: +h.max || 8, by: String(h.by || '').slice(0, 14) }); } onRooms(out); };
-  room.onPeers(read); read(); return { announce(h) { room.presence({ host: h }); }, stop() { room.leave?.(); } };
+  room.onPeers(read); read(); return { announce(h) { room.presence({ host: h }).catch(() => {}); }, stop() { room.leave().catch(() => {}); } };
 }
-function peersOf(room) { const p = typeof room.peers === 'function' ? room.peers() : room.peers; return Array.isArray(p) ? p.map((q) => ({ id: q.id ?? q.peer ?? q.peerId, me: q.me ?? q.self ?? q.isSelf, state: q.presence ?? q.state ?? q.data })) : p ? [...(p instanceof Map ? p.entries() : Object.entries(p))].map(([id, q]) => ({ id, me: q?.me, state: q?.presence ?? q?.state ?? q })) : []; }
+const peersOf = (room) => room.peers().map((p) => ({ id: p.peer, me: p.sameTab, state: p.presence }));
 
 export class Shared {
   /** hosting: opts to run a new room; otherwise a code to join. */
-  constructor({ opts, join, info, max = 8 }, cb) { this.kind = 'shared'; this.cb = cb; this.info = info; this.max = max; this.hosting = !!opts; this.code = join || code(); this.key = Math.random().toString(36).slice(2, 10); this.n = 0; this.inputs = []; this.cmds = []; this.cmdN = 0; this.parts = new Map(); this.members = new Map(); this.ping = 0; this.go(opts).catch((e) => cb.error(e?.message ? 'Could not open the room: ' + e.message : 'Could not open the room.')); }
+  constructor({ opts, join, info, max = 8 }, cb) { this.kind = 'shared'; this.cb = cb; this.info = JSON.parse(JSON.stringify(info)); this.max = max; this.hosting = !!opts; this.code = join || code(); this.key = Math.random().toString(36).slice(2, 10); this.n = 0; this.inputs = []; this.cmds = []; this.cmdN = 0; this.parts = new Map(); this.members = new Map(); this.ping = 0; this.go(opts).catch((e) => cb.error(e?.message ? 'Could not open the room: ' + e.message : 'Could not open the room.')); }
   async go(opts) {
     const cap = await sharedRooms(); if (this.left) return; if (!cap) return this.cb.error('Rooms are not available on this page.');
-    this.room = await cap.join('m-' + this.code); if (this.left) return this.room.leave?.(); this.cb.room?.({ code: this.code.toUpperCase(), pub: true });
+    this.room = await cap.join('m-' + this.code); if (this.left) return this.room.leave().catch(() => {}); this.cb.room?.({ code: this.code.toUpperCase(), pub: true });
     if (this.hosting) {
       this.run = runner((o) => this.fromHost(o)); this.begin(opts); this.room.onPeers(() => this.readPeers()); this.readPeers(); this.lob = await lobby(() => {}); this.announce(); this.tick = setInterval(() => { this.readPeers(); this.announce(); }, 1000);
-    } else { this.room.on('h', (e) => this.part(e?.data ?? e?.payload ?? e)); this.tick = setInterval(() => this.tell(), 60); this.t0 = performance.now(); this.tell(); }
+    } else { this.room.on('h', (e) => this.part(e.data)); this.tick = setInterval(() => this.tell(), 60); this.t0 = performance.now(); this.tell(); }
   }
   /* host side */
   begin(opts) { this.opts = opts; this.run.post({ a: 'new', opts: { ...opts, snapEvery: 3 }, room: true }); this.run.post({ a: 'join', c: 'me', info: this.info }); for (const [k, m] of this.members) this.run.post({ a: 'join', c: k, info: m.info }); }
@@ -91,7 +91,7 @@ export class Shared {
   emit(to, m) {
     if (!to && m.t === 'over') for (const d of [900, 2500]) setTimeout(() => !this.left && this.push(0, m), d); this.push(to, m);
   }
-  push(to, m) { const id = ++this.n, bin = typeof m === 'string', s = bin ? m : JSON.stringify(m), size = bin ? PART : Math.max(400, Math.floor(PART * s.length / Math.max(s.length, ENC.encode(JSON.stringify(s)).length))), k = Math.ceil(s.length / size); for (let i = 0; i < k; i++) Promise.resolve(this.room.emit('h', { to, id, i, k, b: bin ? 1 : 0, d: s.slice(i * size, (i + 1) * size) })).catch(() => {}); }
+  push(to, m) { const id = ++this.n, bin = typeof m === 'string', s = bin ? m : JSON.stringify(m), size = bin ? PART : Math.max(400, Math.floor(PART * s.length / Math.max(s.length, ENC.encode(JSON.stringify(s)).length))), k = Math.ceil(s.length / size); for (let i = 0; i < k; i++) this.room.emit('h', { to, id, i, k, b: bin ? 1 : 0, d: s.slice(i * size, (i + 1) * size) }).catch((e) => { if (e?.code === 'not_permitted' && !this.left) { this.cb.error('Only people who can contribute to this page can host. You can still join a room.'); this.leave(); } }); }
   /* guest side */
   part(p) {
     if (!p || typeof p.d !== 'string' || (p.to && p.to !== this.key)) return; this.heard = performance.now(); let s = p.d;
@@ -101,14 +101,14 @@ export class Shared {
   tell() {
     const now = performance.now(); if (now - (this.heard || this.t0) > 9000) { this.cb.error(this.heard ? 'The host left, so the match ended.' : 'No room is answering to that code.'); this.leave(); return; }
     if (!this.started && now - this.t0 > 3500) { this.t0 = now; this.key = Math.random().toString(36).slice(2, 10); this.cmdN = 0; this.cmds = []; } // the first hello got lost: try again as a fresh face
-    this.room.presence({ key: this.key, info: this.info, i: this.inputs, c: this.cmds });
+    this.room.presence({ key: this.key, info: this.info, i: this.inputs, c: this.cmds }).catch(() => {});
   }
   send(m) {
     if (this.hosting) return this.run?.post({ a: 'msg', c: 'me', m });
     if (m.t === 'i') { this.inputs.push(m.a); if (this.inputs.length > 5) this.inputs.shift(); } else { this.cmds.push([++this.cmdN, m]); if (this.cmds.length > 8) this.cmds.shift(); if (this.room) this.tell(); }
   }
   pause() {}
-  leave() { this.left = true; clearInterval(this.tick); this.lob?.stop(); this.run?.stop(); try { this.room?.presence?.(null); this.room?.leave?.(); } catch { /* gone already */ } }
+  leave() { this.left = true; clearInterval(this.tick); this.lob?.stop(); this.run?.stop(); this.room?.leave().catch(() => {}); }
 }
 /** What to play after a battle ends, when this browser runs the match. */
 export function nextOpts(o, won) { return o.mode === 'ops' ? { ...o, mission: won ? o.mission + 1 : o.mission } : { ...o, map: MAP_IDS[(MAP_IDS.indexOf(o.map) + 1) % MAP_IDS.length] }; }

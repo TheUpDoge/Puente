@@ -64,7 +64,13 @@ test('hostile input is ignored', () => {
 
 test('someone joining late gets the ground as it is now', () => {
   for (const [seed, map, mode] of [[2, 'canyon', 'longwave'], [3, 'mall', 'signal'], [5, 'canyon', 'signal'], [10, 'keys', 'breach']]) {
-    const h = new Host({ mode, map, bots: 6, squad: 3, seed }); run(h, 60); const me = joinTo(h, {}), st = me.got.msgs.find((m) => m.t === 'start'); assert.ok(st.gone.length > 0 && st.built.length > 0, 'things have been broken and built by now');
+    const h = new Host({ mode, map, bots: 6, squad: 3, seed }), w = h.world, M = w.map; run(h, 45);
+    // The awkward cases, on purpose: build, break and rebuild on one cell; build where scenery or rock used to be.
+    const free = M.solid.findIndex((v, k) => !v && !M.keep[k] && M.prop[k] < 0 && M.inside(k % M.w, (k / M.w) | 0)), at = (k) => [k % M.w, (k / M.w) | 0], put = (k) => assert.ok(w.place('sandbag', ...at(k), 0), `room to build on ${map}`);
+    put(free); w.hurtProp(M.prop[free], 1e6); put(free);
+    const old = M.props.find((p) => !p.gone && p.hp && p.t !== 'barrel' && p.cells.length === 1), cell = old.cells[0]; w.hurtProp(old.id, 1e6); put(cell);
+    const rock = M.mesa.findIndex((v) => v); if (rock >= 0) { M.breakRock(rock); w.rocks.push(rock); put(rock); }
+    const me = joinTo(h, {}), st = me.got.msgs.find((m) => m.t === 'start');
     const m = buildMap(st.opts.map); fitMap(m, st.opts.mode); m.catchUp(st); assert.deepEqual(Buffer.from(m.solid), Buffer.from(h.world.map.solid), `${map} ${seed}`); assert.equal(m.props.length, h.world.map.props.length);
   }
 });
